@@ -152,30 +152,51 @@ python pages_deploy.py --owner ixk06211 --repo gptxr-mirror --branch main
 
 ### 关键：后端地址怎么接
 
-GitHub Pages 只托管静态文件，**账号验证、订单、API 代理必须跑在 `StandaloneServer.exe` 上**。构建产物里的 `list/api-config.js` 默认留空（同源）：
+GitHub Pages 只托管静态文件，**账号验证、订单、API 代理必须跑在 `StandaloneServer.exe` 上**。
+`pages_deploy.py` 生成 `list/api-config.js`，默认地址来自环境变量 `PAGES_API_ORIGIN`：
 
-```js
-window.__STANDALONE_API_ORIGIN__ = '';
+```bat
+set PAGES_API_ORIGIN=https://你的后端域名
+python pages_deploy.py --owner ixk06211 --repo gptxr-mirror --branch main
 ```
 
-把后端部署到公网（建议 HTTPS）后，在 GitHub 网页上直接编辑该文件改成：
+也可以直接在 GitHub 网页编辑 `list/api-config.js` 提交到 `main`，Pages 自动重建，
+**不需要重新构建前端、不需要重新打包 EXE**。
 
-```js
-window.__STANDALONE_API_ORIGIN__ = 'https://api.yourdomain.com';
+网址支持 `?api=` 覆盖（隧道重启换域名时不用改 GitHub）：
+
 ```
-
-提交到 `main`，Pages 自动重建，全站 API（登录、订单、聊天、SSE）立即指向该后端。
-**不需要重新构建前端、不需要重新打包 EXE**，改这一个文件即可。
+https://ixk06211.github.io/gptxr-mirror/list/?api=https://新的域名
+```
 
 后端 v2.2 已内置跨域支持：预检 `OPTIONS` 返回 204，响应回显 `Origin` 并带
 `Access-Control-Allow-Credentials: true`，适配前端 axios 的 `withCredentials` 请求。
 注意 Pages 是 HTTPS，后端也必须用 HTTPS（或同源反向代理），否则浏览器会拦截混合内容。
 
+### 免服务器方案：Cloudflare 隧道 + 一键启动
+
+本机没有公网服务器时，用 `tools/cloudflared.exe` 的免账号 quick tunnel 把
+`http://127.0.0.1:9000` 映射成公网 HTTPS 域名，前端指向它即可。
+
+**双击 `一键启动.bat`** 会自动完成：启动后端 → 建立隧道 → 打开带正确 `?api=` 参数的线上网页。
+重开电脑后再双击一次即可，其它什么都不用做。相关文件：
+
+| 文件 | 作用 |
+|---|---|
+| `一键启动.bat` | 一键启动全部并打开网页 |
+| `tools/start_tunnel.bat` | 启动 cloudflared 并写 `tools/tunnel.log` |
+| `tools/open_site.js` | 从日志读新域名，打开带 `?api=` 的网址 |
+| `tools/cloudflared.exe` | Cloudflare 隧道客户端（官方下载，免账号） |
+
+若 `tools/cloudflared.exe` 不存在，下载
+`https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe`
+放到 `tools/` 即可。
+
 ### 本次部署结果
 
-- `main` commit `977ed13`，Pages 状态 `built`，站点首页与登录层均 HTTP 200
-- 线上浏览器实测：只显示账号 / 密码 / 登录，无注册、验证码、找回密码、第三方入口，无 JS 报错
-- `api-config.js` 当前仍为空 → 登录请求打到 Pages 同源会失败，属预期；接上公网后端后即可登录
+- `main` commit `0f8010a`：线上站点已指向 Cloudflare 隧道后端，浏览器实测登录 PASS
+- 线上实测：登录层只显示账号/密码/登录；提交后 `SysAuth/Login` 200 并签发 JWT、登录层消失、进入主站
+- `Session` / `sysInfo` / `GetGoods` / `GetNoticeList` 等 10 个接口全 200，页面零 JS 报错
 - 部署用的一次性 GitHub token 已撤销，本地与 git remote 均无凭证残留
 
 ### 本地验证工具
