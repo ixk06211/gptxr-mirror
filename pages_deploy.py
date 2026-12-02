@@ -122,16 +122,27 @@ def prepare_build(out: Path, repo: str) -> dict[str, Any]:
             path.write_text(new, encoding="utf-8")
             changed.append(str(path.relative_to(out)))
 
-    # 运行时后端地址：留空 = 同源（本地 EXE 版语义）
-    (out / "list" / "api-config.js").write_text(
+    # 运行时后端地址：默认由环境变量 PAGES_API_ORIGIN 注入（留空 = 同源）
+    # 网址支持 ?api=https://新域名 覆盖，隧道换域名时无需重新构建/推送
+    default_origin = os.environ.get("PAGES_API_ORIGIN", "")
+    head = (
         "/* 独立站点后端地址（StandaloneServer.exe 的公网地址）\n"
-        " * 留空 = 同源：本地 EXE 版直接用 http://127.0.0.1:9000\n"
-        " * 部署到 GitHub Pages 后改成后端公网地址，例如：\n"
-        " *   window.__STANDALONE_API_ORIGIN__ = 'https://api.example.com';\n"
-        " * 改完重新 push 到 main 分支即可，无需重新构建前端。\n"
+        " * 默认地址由 pages_deploy.py 的 PAGES_API_ORIGIN 环境变量生成。\n"
+        " * 隧道换域名时无需重建，网址后加 ?api=https://新域名 即可覆盖。\n"
         " */\n"
-        "window.__STANDALONE_API_ORIGIN__ = '';\n",
-        encoding="utf-8")
+        "window.__STANDALONE_API_ORIGIN__ = %r;\n" % default_origin
+    )
+    tail = (
+        "(function () {\n"
+        "  try {\n"
+        "    var q = new URLSearchParams(window.location.search).get('api');\n"
+        "    if (q && /^https?:\\/\\//.test(q)) {\n"
+        "      window.__STANDALONE_API_ORIGIN__ = q.replace(/\\/+$/, '');\n"
+        "    }\n"
+        "  } catch (e) {}\n"
+        "})();\n"
+    )
+    (out / "list" / "api-config.js").write_text(head + tail, encoding="utf-8")
 
     # 根跳转页（相对路径，自动适配 /<repo>/ 前缀）
     (out / "index.html").write_text(
