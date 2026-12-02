@@ -1,4 +1,4 @@
-# 独立克隆站点 · 账号密码登录版（v2.1）
+# 独立克隆站点 · 账号密码登录版（v2.2）
 
 这套东西和你之前用的 gptxr 账号体系、登录体系完全无关：
 
@@ -22,6 +22,8 @@
 | `site/list/standalone-login.js` | 自研登录层（覆盖原站登录方式） |
 | `site/list/index.html` | 注入了登录层的站点入口 |
 | `site/list/` | 克隆的前端静态资源 |
+| `pages_deploy.py` | GitHub Pages 构建 + 推送工具（生成 `_pages_build/`） |
+| `_pages_build/` | 已构建好的 Pages 静态产物（可直接推 `main`） |
 
 ## 首次使用（3 步）
 
@@ -115,3 +117,71 @@ build_standalone.bat
 
 需要先安装 PyInstaller：`python -m pip install pyinstaller`。
 打包会把 `site/` 整个目录内嵌进 `StandaloneServer.exe`，改过登录层或前端后必须重新打包才生效。
+
+---
+
+## GitHub Pages 部署（github.com）
+
+**线上站点**：https://ixk06211.github.io/gptxr-mirror/list/
+**仓库**：https://github.com/ixk06211/gptxr-mirror
+
+| 分支 | 内容 |
+|---|---|
+| `main` | GitHub Pages 静态站点（新版纯账号密码登录层），Pages 源为 `main` 根目录 |
+| `standalone` | 完整独立项目源码：服务器、管理端、前端源码、EXE、打包脚本、Pages 部署工具 |
+
+### 部署工具
+
+`pages_deploy.py` 把 `site/list/` 构建成 Pages 可用结构并推送：
+
+```bat
+set GITHUB_TOKEN=ghp_xxx
+python pages_deploy.py --owner ixk06211 --repo gptxr-mirror --branch main
+```
+
+只构建不推送：`python pages_deploy.py --build-only`，产物在 `_pages_build/`。
+
+构建做的事：
+
+- 把 `/list/`、`/upload/` 等根绝对路径重写为 `/gptxr-mirror/list/...`
+- 把所有 `/GptService...`、`/_site/info` 字符串字面量改成 `window.__STANDALONE_API_ORIGIN__ + 原路径`
+- 注入 `list/api-config.js`、根跳转页、`404.html`（SPA fallback）、`.nojekyll`、`abs-shim.js`
+- 推送到 `main` 并确认 Pages 构建状态
+
+本地源码版 `site/list/` 保持原样（同源 `/GptService`），**不受构建影响**，本地 EXE 版照常使用。
+
+### 关键：后端地址怎么接
+
+GitHub Pages 只托管静态文件，**账号验证、订单、API 代理必须跑在 `StandaloneServer.exe` 上**。构建产物里的 `list/api-config.js` 默认留空（同源）：
+
+```js
+window.__STANDALONE_API_ORIGIN__ = '';
+```
+
+把后端部署到公网（建议 HTTPS）后，在 GitHub 网页上直接编辑该文件改成：
+
+```js
+window.__STANDALONE_API_ORIGIN__ = 'https://api.yourdomain.com';
+```
+
+提交到 `main`，Pages 自动重建，全站 API（登录、订单、聊天、SSE）立即指向该后端。
+**不需要重新构建前端、不需要重新打包 EXE**，改这一个文件即可。
+
+后端 v2.2 已内置跨域支持：预检 `OPTIONS` 返回 204，响应回显 `Origin` 并带
+`Access-Control-Allow-Credentials: true`，适配前端 axios 的 `withCredentials` 请求。
+注意 Pages 是 HTTPS，后端也必须用 HTTPS（或同源反向代理），否则浏览器会拦截混合内容。
+
+### 本次部署结果
+
+- `main` commit `977ed13`，Pages 状态 `built`，站点首页与登录层均 HTTP 200
+- 线上浏览器实测：只显示账号 / 密码 / 登录，无注册、验证码、找回密码、第三方入口，无 JS 报错
+- `api-config.js` 当前仍为空 → 登录请求打到 Pages 同源会失败，属预期；接上公网后端后即可登录
+- 部署用的一次性 GitHub token 已撤销，本地与 git remote 均无凭证残留
+
+### 本地验证工具
+
+| 脚本 | 作用 |
+|---|---|
+| `serve_pages_test.py` | 本地模拟 `/gptxr-mirror/` 前缀的静态服务 |
+| `verify_pages_local.js` | 检查登录层渲染、无注册入口、无 JS 报错（`PAGES_BASE` / `PAGES_SHOT` 可切线上） |
+| `verify_login_flow.js` / `verify_keyboard.js` | 源码版端到端登录 / 真人键盘输入验证 |

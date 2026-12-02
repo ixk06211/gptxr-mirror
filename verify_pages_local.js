@@ -31,7 +31,7 @@ const BASE = process.env.PAGES_BASE || 'http://127.0.0.1:9400/gptxr-mirror/list/
   const pass = state.overlay && state.overlayDisplay !== 'none' &&
     state.inputs.length === 2 && !state.forbiddenText && errors.length === 0;
   console.log(JSON.stringify({ pass, state, errors: errors.slice(0, 8), badResponses: bad.slice(0, 8) }, null, 2));
-  await page.screenshot({ path: 'pages_local_screen.png', fullPage: false });
+  await page.screenshot({ path: process.env.PAGES_SHOT || 'pages_local_screen.png', fullPage: false });
   console.log(pass ? '=== LOCAL PAGES PASS ===' : '=== LOCAL PAGES FAIL ===');
   await browser.close();
 })().catch(e => { console.error('FAIL', e.message); process.exit(1); });

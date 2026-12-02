@@ -37,7 +37,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 START_TIME = time.time()
 
 if getattr(sys, "frozen", False):
@@ -309,14 +309,28 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args: Any) -> None:
         print("[%s] %s" % (self.address_string(), fmt % args), flush=True)
 
+    def cors_headers(self) -> None:
+        """跨域支持：前端部署在 GitHub Pages、后端独立部署时必需。
+        前端 axios 带 withCredentials，CORS 不能用 '*'，必须回显 Origin
+        并附带 Allow-Credentials，否则浏览器直接拒绝响应。"""
+        origin = self.headers.get("Origin", "")
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Credentials", "true")
+            self.send_header("Vary", "Origin")
+        else:
+            self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers",
+                         "Content-Type, Authorization, X-Admin-Token, X-Requested-With, Accept")
+        self.send_header("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
+        self.send_header("Access-Control-Max-Age", "86400")
+
     def send_json(self, code: int, obj: Any, extra: dict[str, str] | None = None) -> None:
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
+        self.cors_headers()
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -337,7 +351,10 @@ class Handler(BaseHTTPRequestHandler):
             return {}
 
     def do_OPTIONS(self) -> None:
-        self.send_json(204, {})
+        self.send_response(204)
+        self.cors_headers()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     # ---------- 管理接口 ----------
     def handle_admin(self, path: str) -> None:
@@ -598,7 +615,7 @@ class Handler(BaseHTTPRequestHandler):
                 stream = "text/event-stream" in ctype
                 self.send_response(resp.status)
                 self.send_header("Content-Type", ctype)
-                self.send_header("Access-Control-Allow-Origin", "*")
+                self.cors_headers()
                 if stream:
                     self.send_header("Cache-Control", "no-cache")
                     self.end_headers()
@@ -642,6 +659,7 @@ class Handler(BaseHTTPRequestHandler):
         data = full.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", ctype)
+        self.cors_headers()
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)

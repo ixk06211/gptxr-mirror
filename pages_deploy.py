@@ -240,16 +240,21 @@ def push(out: Path, owner: str, repo: str, branch: str, token: str, message: str
     run(["git", "add", "-A"], cwd=out)
     if run(["git", "diff", "--cached", "--quiet"], cwd=out, check=False).returncode != 0:
         run(["git", "commit", "-q", "-m", message], cwd=out)
+    clean_url = "https://github.com/%s/%s.git" % (owner, repo)
+    # URL 内嵌凭证：本机 Git 的 http.extraheader 会被凭据链覆盖，实测无效
+    auth_url = "https://%s@github.com/%s/%s.git" % (token, owner, repo)
     run(["git", "remote", "remove", "origin"], cwd=out, check=False)
-    run(["git", "remote", "add", "origin",
-         "https://github.com/%s/%s.git" % (owner, repo)], cwd=out)
-    header = "AUTHORIZATION: bearer " + token
-    proc = run(["git", "-c", "http.extraheader=" + header, "push", "--force",
-                "origin", "HEAD:refs/heads/" + branch], cwd=out,
-               check=False, secret=token)
-    if proc.returncode != 0:
-        detail = (proc.stdout + "\n" + proc.stderr).replace(token, "***TOKEN***").strip()
-        die("推送失败:\n%s" % detail)
+    run(["git", "remote", "add", "origin", auth_url], cwd=out, secret=token)
+    try:
+        proc = run(["git", "push", "--force", "origin",
+                    "HEAD:refs/heads/" + branch], cwd=out,
+                   check=False, secret=token)
+        if proc.returncode != 0:
+            detail = (proc.stdout + "\n" + proc.stderr).replace(token, "***TOKEN***").strip()
+            die("推送失败:\n%s" % detail)
+    finally:
+        # 无论成败都把凭证从 .git/config 里抹掉
+        run(["git", "remote", "set-url", "origin", clean_url], cwd=out, check=False)
     log("已推送到 %s/%s@%s" % (owner, repo, branch))
 
 
@@ -259,11 +264,20 @@ def enable_pages(owner: str, repo: str, branch: str, token: str) -> dict[str, An
     if code in (201, 204):
         log("Pages 已启用")
     elif code in (409, 422):
-        code, data = github_api("PATCH", "/repos/%s/%s/pages" % (owner, repo), token, payload)
-        if code in (200, 204):
-            log("Pages 配置已更新")
+        # Pages 通常已存在：先确认源分支一致，一致就无需 PATCH
+        # （legacy build_type 的 PATCH 端点在部分账号下会返回 404）
+        get_code, existing = github_api("GET", "/repos/%s/%s/pages" % (owner, repo), token)
+        src = (existing.get("source") or {}) if isinstance(existing, dict) else {}
+        if get_code == 200 and src.get("branch") == branch and src.get("path") == "/":
+            log("Pages 已存在且源分支一致，无需重复配置")
         else:
-            die("更新 Pages 失败 (%s): %s" % (code, data.get("message", data)))
+            code, data = github_api("PATCH", "/repos/%s/%s/pages" % (owner, repo), token, payload)
+            if code in (200, 204):
+                log("Pages 配置已更新")
+            elif code == 404:
+                log("PATCH 端点不可用，按已存在处理，直接检查构建状态")
+            else:
+                die("更新 Pages 失败 (%s): %s" % (code, data.get("message", data)))
     elif code == 200:
         log("Pages 已存在")
     else:
