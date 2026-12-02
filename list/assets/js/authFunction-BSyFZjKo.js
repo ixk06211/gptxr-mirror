@@ -1,0 +1,1 @@
+import{a as t,F as n}from"./index-C_24EY2X.js";function s(n){return t().userInfos.authBtnList.some((t=>t===n))}function a(n){let s=!1;return t().userInfos.authBtnList.map((t=>{n.map((n=>{t===n&&(s=!0)}))})),s}function r(s){const a=t();return n(s,a.userInfos.authBtnList)}export{s as a,a as b,r as c};

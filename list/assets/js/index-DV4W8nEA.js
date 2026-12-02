@@ -1,0 +1,1 @@
+import{s as t}from"./request-DXnBRQX7.js";import{_ as a,af as r}from"./@vue-WkbEVhzT.js";const s=s=>{const o=a({loading:!1});return{...r(o),run:async a=>{try{o.loading=!0;const r=await t({url:s.url,method:"post",data:a,timeout:6e4});return{...r.data,data:r.data.result,result:null}}finally{o.loading=!1}}}};export{s as u};
