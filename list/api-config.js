@@ -1,7 +1,13 @@
 /* 独立站点后端地址（StandaloneServer.exe 的公网地址）
- * 留空 = 同源：本地 EXE 版直接用 http://127.0.0.1:9000
- * 部署到 GitHub Pages 后改成后端公网地址，例如：
- *   window.__STANDALONE_API_ORIGIN__ = 'https://api.example.com';
- * 改完重新 push 到 main 分支即可，无需重新构建前端。
+ * 默认地址由 pages_deploy.py 的 PAGES_API_ORIGIN 环境变量生成。
+ * 隧道换域名时无需重建，网址后加 ?api=https://新域名 即可覆盖。
  */
-window.__STANDALONE_API_ORIGIN__ = '';
+window.__STANDALONE_API_ORIGIN__ = 'https://kenny-dates-adrian-mainland.trycloudflare.com';
+(function () {
+  try {
+    var q = new URLSearchParams(window.location.search).get('api');
+    if (q && /^https?:\/\//.test(q)) {
+      window.__STANDALONE_API_ORIGIN__ = q.replace(/\/+$/, '');
+    }
+  } catch (e) {}
+})();
