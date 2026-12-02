@@ -1,0 +1,1 @@
+function e(e){return new Promise(((t,o)=>{try{const o=document.createElement("textarea");o.setAttribute("readonly","readonly"),o.value=e,document.body.appendChild(o),o.select(),document.execCommand("copy")&&document.execCommand("copy"),document.body.removeChild(o),t(e)}catch(c){o(c)}}))}export{e as c};

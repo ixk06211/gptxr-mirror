@@ -1,0 +1,1 @@
+import{S as a}from"./vue-json-pretty-B09xxvPQ.js";import{d as t,c as s,o,S as p,u as r}from"./@vue-WkbEVhzT.js";const e=t({__name:"PanelDataDialog",props:{graphData:Object},setup:t=>(e,u)=>(o(),s("div",null,[p(r(a),{path:"res",data:t.graphData},null,8,["data"])]))});export{e as _};
