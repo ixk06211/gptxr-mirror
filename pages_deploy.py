@@ -158,7 +158,7 @@ def prepare_build(out: Path, repo: str) -> dict[str, Any]:
     # 在所有其它脚本之前注入 api-config.js（相对路径，避免前缀耦合）
     html = entry.read_text(encoding="utf-8", errors="ignore")
     if "api-config.js" not in html:
-        tag = '<script src="api-config.js"></script>\n'
+        tag = '<script src="api-config.js?v=2"></script>\n'
         html = html.replace("<head>", "<head>\n" + tag, 1) if "<head>" in html else tag + html
         entry.write_text(html, encoding="utf-8")
 
